@@ -35,6 +35,26 @@ describe('Bloco 2 — Revisões arquivadas, editar/excluir Bugs e excluir Roadma
     expect(await screen.findByText('Ajustar cabeçalho')).toBeInTheDocument()
   })
 
+  it('neutraliza URL javascript: na fila de revisão (anti-XSS)', async () => {
+    stubApi({
+      'GET /api/revisoes': [
+        {
+          repositorio: 'acme/portal',
+          numero: 99,
+          titulo: 'PR maliciosa',
+          autor: 'eve',
+          revisores: [],
+          statusCi: 'sucesso',
+          url: 'javascript:alert(1)',
+          atualizadaEm: new Date().toISOString(),
+        },
+      ],
+    })
+    montarApp('#/revisoes?f=todas')
+    const link = await screen.findByRole('link', { name: 'PR maliciosa' })
+    expect(link).toHaveAttribute('href', '#')
+  })
+
   it('editar e excluir bug com confirmação e Desfazer', async () => {
     let bug = {
       id: 'b1',

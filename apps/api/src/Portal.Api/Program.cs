@@ -105,6 +105,7 @@ if (demoLigada && !string.IsNullOrWhiteSpace(app.Configuration.GetConnectionStri
 }
 
 app.UseForwardedHeaders();
+app.UseCabecalhosDeSeguranca();
 if (!app.Environment.IsDevelopment() && !app.Environment.IsEnvironment("Testing"))
     app.UseHsts();
 app.UseCors();

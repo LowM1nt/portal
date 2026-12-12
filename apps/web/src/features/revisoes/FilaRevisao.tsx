@@ -21,6 +21,16 @@ type Resultado = { chave: string; lista: PrRevisao[] | null }
 
 const chavePr = (p: Pick<PrRevisao, 'repositorio' | 'numero'>) => `${p.repositorio}#${p.numero}`
 
+/** Só permite links http(s) vindos da API/GitHub; neutraliza javascript:/data: XSS. */
+function urlSegura(url: string): string {
+  try {
+    const u = new URL(url)
+    return u.protocol === 'https:' || u.protocol === 'http:' ? u.toString() : '#'
+  } catch {
+    return '#'
+  }
+}
+
 function lerArquivadas(wsId: string): string[] {
   if (!wsId) return []
   try {
@@ -188,7 +198,7 @@ export function FilaRevisao({ soMinhas = true, filtro }: { soMinhas?: boolean; f
               return (
                 <li key={chavePr(p)} className="fila-linha">
                   <span className="fila-pr">
-                    <a href={p.url} target="_blank" rel="noopener noreferrer" className="fila-titulo">
+                    <a href={urlSegura(p.url)} target="_blank" rel="noopener noreferrer" className="fila-titulo">
                       {p.titulo}
                     </a>
                     <span className="fila-repo">{p.repositorio}</span>
