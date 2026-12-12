@@ -11,14 +11,29 @@ function irParaInicioSePublica() {
   if ((PUBLICAS as readonly string[]).includes(tela)) window.history.replaceState(null, '', '#/inicio')
 }
 
-export function Entrar({ cliente }: { cliente: SupabaseClient }) {
+export function Entrar({ cliente, githubOAuth = import.meta.env.VITE_GITHUB_OAUTH === 'true' }: { cliente: SupabaseClient; githubOAuth?: boolean }) {
   const [email, setEmail] = useState('')
   const [senha, setSenha] = useState('')
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
+  const [entrandoGithub, setEntrandoGithub] = useState(false)
   const { avisar } = useAvisos()
   const varrer = useVarredura()
   const id = useId()
+
+  async function entrarComGithub() {
+    setErro('')
+    setEntrandoGithub(true)
+    irParaInicioSePublica()
+    const { error } = await cliente.auth.signInWithOAuth({
+      provider: 'github',
+      options: { redirectTo: `${window.location.origin}/` },
+    })
+    if (error) {
+      setEntrandoGithub(false)
+      setErro('Não deu pra iniciar o login com GitHub agora. Tenta de novo ou usa e-mail e senha.')
+    }
+  }
 
   async function enviar(e: FormEvent) {
     e.preventDefault()
@@ -84,10 +99,21 @@ export function Entrar({ cliente }: { cliente: SupabaseClient }) {
             {erro}
           </p>
         )}
-        <button type="submit" className="botao botao-primario botao-g botao-cheio" disabled={enviando}>
+        <button type="submit" className="botao botao-primario botao-g botao-cheio" disabled={enviando || entrandoGithub}>
           {enviando && <span className="giro" aria-hidden="true" />}
           {enviando ? 'Entrando…' : 'Entrar'}
         </button>
+        {githubOAuth && (
+          <button
+            type="button"
+            className="botao botao-secundario botao-g botao-cheio"
+            disabled={enviando || entrandoGithub}
+            onClick={() => void entrarComGithub()}
+          >
+            {entrandoGithub && <span className="giro" aria-hidden="true" />}
+            {entrandoGithub ? 'Conectando ao GitHub…' : 'Entrar com GitHub'}
+          </button>
+        )}
         <p className="login-rodape">
           Primeira vez por aqui? <a href="#/criar-conta">Criar conta</a> · <a href="/demo">Ver a demo</a>
         </p>

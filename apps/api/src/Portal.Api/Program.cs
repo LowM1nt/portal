@@ -32,8 +32,18 @@ builder.Services.AddScoped<GitHubConfigService>();
 builder.Services.AddScoped<MembrosService>();
 builder.Services.AddScoped<MetricasService>();
 builder.Services.AddScoped<PerfilService>();
-// Sem provedor de e-mail ainda: o convite devolve o link para o dono copiar.
-builder.Services.AddSingleton<IEnviadorDeEmail, EnviadorDeEmailNulo>();
+// E-mail de convite: usa Resend quando Email:ResendApiKey e Email:Remetente estiverem configurados; senão só devolve o link.
+builder.Services.AddHttpClient("Resend", h => h.Timeout = TimeSpan.FromSeconds(15)).RedactLoggedHeaders(_ => true);
+builder.Services.AddSingleton<IEnviadorDeEmail>(sp =>
+{
+    var cfg = sp.GetRequiredService<IConfiguration>();
+    var chave = cfg["Email:ResendApiKey"]?.Trim();
+    var remetente = cfg["Email:Remetente"]?.Trim();
+    if (string.IsNullOrEmpty(chave) || string.IsNullOrEmpty(remetente))
+        return new EnviadorDeEmailNulo();
+    var http = sp.GetRequiredService<IHttpClientFactory>().CreateClient("Resend");
+    return new EnviadorDeEmailResend(http, chave, remetente, sp.GetRequiredService<ILogger<EnviadorDeEmailResend>>());
+});
 builder.Services.AddHttpClient<ClienteGitHub>();
 builder.Services.AddSingleton<EtagsGitHub>();
 builder.Services.AddScoped<ImportadorDePrs>();

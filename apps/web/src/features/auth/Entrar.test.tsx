@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AuthProvider } from './AuthProvider.tsx'
+import { Entrar } from './Entrar.tsx'
 import { ToastProvider } from '../../ui/Toasts.tsx'
 import { TransicaoProvider } from '../../ui/Transicao.tsx'
 
@@ -10,6 +11,7 @@ function clienteFalso(loginOk = true) {
     getSession: vi.fn().mockResolvedValue({ data: { session: null as Session | null } }),
     onAuthStateChange: vi.fn(() => ({ data: { subscription: { unsubscribe: vi.fn() } } })),
     signInWithPassword: vi.fn(async () => (loginOk ? { error: null } : { error: { message: 'Invalid login credentials' } })),
+    signInWithOAuth: vi.fn(async () => ({ error: null })),
     signOut: vi.fn(),
   }
   return { auth, cliente: { auth } as unknown as SupabaseClient }
@@ -75,5 +77,18 @@ describe('Entrar (login L2)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('E-mail ou senha não batem')
     expect(screen.queryByTestId('varredura')).not.toBeInTheDocument()
     expect(screen.queryByText('Que bom te ver por aqui!')).not.toBeInTheDocument()
+  })
+
+  it('quando githubOAuth=true, mostra botão "Entrar com GitHub" e dispara OAuth', async () => {
+    const { auth, cliente } = clienteFalso()
+    render(
+      <ToastProvider>
+        <TransicaoProvider>
+          <Entrar cliente={cliente} githubOAuth />
+        </TransicaoProvider>
+      </ToastProvider>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Entrar com GitHub' }))
+    await waitFor(() => expect(auth.signInWithOAuth).toHaveBeenCalledWith(expect.objectContaining({ provider: 'github' })))
   })
 })
