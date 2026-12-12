@@ -79,10 +79,11 @@ describe('VisaoGeral — acabamento fiel à prévia', () => {
   })
 
   it('Gasto no mês mostra R$ com custo_usd × 5,40, nunca tokens', async () => {
+    const mesAtual = new Date().toISOString().slice(0, 7)
     await abrir([
-      metricas(1, '2026-11-19T03:00:00Z', 'P-001', { perfil: 'api', custo_usd: 1.5 }),
-      metricas(2, '2026-11-19T04:00:00Z', 'P-002', { perfil: 'api', custo_usd: 0.5 }),
-      RESUMO,
+      metricas(1, `${mesAtual}-02T03:00:00Z`, 'P-001', { perfil: 'api', custo_usd: 1.5 }),
+      metricas(2, `${mesAtual}-02T04:00:00Z`, 'P-002', { perfil: 'api', custo_usd: 0.5 }),
+      { ...RESUMO, ts: `${mesAtual}-02T07:00:00Z` },
     ])
     const valor = valorDoCartao('Gasto no mês')
     expect(valor).toMatch(/^R\$\s?10,80$/)
