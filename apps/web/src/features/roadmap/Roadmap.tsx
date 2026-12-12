@@ -5,7 +5,7 @@ import { Carregando, EstadoErro, EstadoVazio } from '../../ui/Estados.tsx'
 import { IconeRoadmap } from '../../ui/icones.tsx'
 import type { Rota } from '../../ui/rota.ts'
 import { lerLista, useCarregar } from '../../ui/useCarregar.ts'
-import { COLUNAS, NOME_STATUS, atrasado, formatarPrazo, type ItemRoadmap } from './api.ts'
+import { COLUNAS, NOME_STATUS, apagarItem, atrasado, criarItem, formatarPrazo, type ItemRoadmap } from './api.ts'
 import { montarLinhaDoTempo } from './linhaDoTempo.ts'
 import { PainelItem } from './PainelItem.tsx'
 import { hrefRoadmap, visaoDaRota } from './visao.ts'
@@ -37,6 +37,41 @@ export function Roadmap({ rota, ir }: Props) {
     salvo(item, criado)
     avisar({ tipo: 'ok', titulo: criado ? 'Item criado!' : 'Item salvo', texto: `“${item.titulo}” está em ${NOME_STATUS[item.status]}.` })
     fechar()
+  }
+
+  async function apagar(item: ItemRoadmap): Promise<string | null> {
+    const r = await apagarItem(api, item.id)
+    if (!r.ok) {
+      if (r.status === 401) return null
+      return 'Não deu pra excluir o item. Tenta de novo em instantes.'
+    }
+    itens.definir((atual) => atual.filter((i) => i.id !== item.id))
+    fechar()
+    avisar({
+      tipo: 'ok',
+      titulo: 'Item removido',
+      texto: `“${item.titulo}” saiu do roadmap.`,
+      acao: {
+        rotulo: 'Desfazer',
+        executar: () => {
+          void criarItem(api, {
+            titulo: item.titulo,
+            descricao: item.descricao ?? '',
+            status: item.status,
+            prazo: item.prazo ?? '',
+            progresso: item.progresso,
+          })
+            .then(async (res) => {
+              if (!res.ok) return
+              const restaurado = (await res.json()) as ItemRoadmap
+              itens.definir((atual) => [...atual, restaurado])
+              avisar({ tipo: 'ok', titulo: 'Item restaurado!', texto: `“${restaurado.titulo}” voltou pro roadmap.` })
+            })
+            .catch(() => avisar({ tipo: 'erro', titulo: 'Não deu pra desfazer', texto: 'Sem conexão? Tenta de novo.' }))
+        },
+      },
+    })
+    return null
   }
 
   let corpo
@@ -203,7 +238,7 @@ export function Roadmap({ rota, ir }: Props) {
       {corpo}
       {alvo === 'novo' && itens.estado !== 'carregando' && <PainelItem novo item={null} aoFechar={fechar} aoConcluir={concluido} aoSalvarParcial={salvo} />}
       {editando !== undefined && (
-        <PainelItem key={editando?.id ?? 'sumiu'} item={editando} aoFechar={fechar} aoConcluir={concluido} aoSalvarParcial={salvo} />
+        <PainelItem key={editando?.id ?? 'sumiu'} item={editando} aoFechar={fechar} aoConcluir={concluido} aoSalvarParcial={salvo} aoApagar={apagar} />
       )}
     </section>
   )

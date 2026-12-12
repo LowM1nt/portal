@@ -61,6 +61,9 @@ export const editarItem = (api: Api, original: ItemRoadmap, d: DadosItem) =>
 export const moverItem = (api: Api, id: string, status: StatusItem) =>
   api(`/api/roadmap/${encodeURIComponent(id)}/status`, json('PATCH', { status }))
 
+export const apagarItem = (api: Api, id: string) =>
+  api(`/api/roadmap/${encodeURIComponent(id)}`, { method: 'DELETE' })
+
 const prazoCurto = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 
 /** '2026-12-12' → "12 de dez." */

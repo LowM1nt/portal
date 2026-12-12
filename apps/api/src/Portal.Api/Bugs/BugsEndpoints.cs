@@ -21,8 +21,14 @@ public static class BugsEndpoints
             return r.Tipo == ResultadoTipo.Ok ? Results.Created($"/api/bugs/{r.Valor!.Id}", r.Valor) : Converter(r);
         });
 
+        api.MapPut("/{id:guid}", async (Guid id, BugPedido pedido, BugsService servico, CancellationToken ct) =>
+            Converter(await servico.EditarAsync(id, pedido, ct)));
+
         api.MapPatch("/{id:guid}/status", async (Guid id, BugStatusPedido pedido, BugsService servico, CancellationToken ct) =>
             Converter(await servico.MudarStatusAsync(id, pedido, ct)));
+
+        api.MapDelete("/{id:guid}", async (Guid id, BugsService servico, CancellationToken ct) =>
+            await servico.ApagarAsync(id, ct) ? Results.NoContent() : Results.NotFound());
     }
 
     private static IResult Converter<T>(Resultado<T> r) => r.Tipo switch

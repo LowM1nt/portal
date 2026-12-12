@@ -3,20 +3,21 @@ import { useAuth } from '../auth/AuthProvider.tsx'
 import { erroDoServidor } from '../../ui/useCarregar.ts'
 import { IconeSetaBaixo } from '../../ui/icones.tsx'
 import { Modal } from '../../ui/Sobreposicao.tsx'
-import { LIMITES, SEVERIDADES, criarBug, type Bug, type Severidade } from './api.ts'
+import { LIMITES, SEVERIDADES, criarBug, editarBug, type Bug, type Severidade } from './api.ts'
 
-type Props = { aoFechar: () => void; aoCriado: (bug: Bug) => void }
+type Props = { bug?: Bug; aoFechar: () => void; aoCriado: (bug: Bug) => void }
 
-/** "Relatar bug": modal curto (título, severidade, relato); passos e esperado × obtido são opcionais. */
-export function RelatarBug({ aoFechar, aoCriado }: Props) {
+/** "Relatar bug" ou "Editar bug": modal com título, severidade, relato e detalhes opcionais. */
+export function RelatarBug({ bug, aoFechar, aoCriado }: Props) {
+  const editando = !!bug
   const { api } = useAuth()
   const id = useId()
-  const [titulo, setTitulo] = useState('')
-  const [severidade, setSeveridade] = useState<Severidade>('media')
-  const [relato, setRelato] = useState('')
-  const [passos, setPassos] = useState('')
-  const [esperado, setEsperado] = useState('')
-  const [obtido, setObtido] = useState('')
+  const [titulo, setTitulo] = useState(bug?.titulo ?? '')
+  const [severidade, setSeveridade] = useState<Severidade>(bug?.severidade ?? 'media')
+  const [relato, setRelato] = useState(bug?.relato ?? '')
+  const [passos, setPassos] = useState(bug?.passos ?? '')
+  const [esperado, setEsperado] = useState(bug?.esperado ?? '')
+  const [obtido, setObtido] = useState(bug?.obtido ?? '')
   const [erro, setErro] = useState('')
   const [enviando, setEnviando] = useState(false)
 
@@ -31,24 +32,29 @@ export function RelatarBug({ aoFechar, aoCriado }: Props) {
     setErro('')
     setEnviando(true)
     try {
-      const r = await criarBug(api, { titulo: t, severidade, relato: relato.trim(), passos: passos.trim(), esperado: esperado.trim(), obtido: obtido.trim() })
+      const dados = { titulo: t, severidade, relato: relato.trim(), passos: passos.trim(), esperado: esperado.trim(), obtido: obtido.trim() }
+      const r = editando && bug ? await editarBug(api, bug.id, dados) : await criarBug(api, dados)
       if (r.ok) {
-        const bug = (await r.json()) as Bug
-        aoCriado(bug)
+        const salvo = (await r.json()) as Bug
+        aoCriado(salvo)
         return
       }
       if (r.status === 400) setErro((await erroDoServidor(r)) ?? 'Algum campo não passou na validação. Confere e tenta de novo.')
-      else if (r.status !== 401) setErro('Ops, não deu pra enviar o relato. Tenta de novo em instantes.')
+      else if (r.status !== 401) setErro(editando ? 'Ops, não deu pra salvar o bug. Tenta de novo em instantes.' : 'Ops, não deu pra enviar o relato. Tenta de novo em instantes.')
     } catch {
-      setErro('Ops, não deu pra enviar. Sem conexão? Tenta de novo em instantes.')
+      setErro(editando ? 'Ops, não deu pra salvar. Sem conexão? Tenta de novo em instantes.' : 'Ops, não deu pra enviar. Sem conexão? Tenta de novo em instantes.')
     } finally {
       setEnviando(false)
     }
   }
 
   return (
-    <Modal titulo="Relatar bug" descricao="Conta o que aconteceu. Ele entra na lista pra triar." aoFechar={aoFechar}>
-      <form className="form-sobre" onSubmit={(e) => void enviar(e)} noValidate aria-label="Relatar bug">
+    <Modal
+      titulo={editando ? 'Editar bug' : 'Relatar bug'}
+      descricao={editando ? 'Atualize os detalhes deste bug.' : 'Conta o que aconteceu. Ele entra na lista pra triar.'}
+      aoFechar={aoFechar}
+    >
+      <form className="form-sobre" onSubmit={(e) => void enviar(e)} noValidate aria-label={editando ? 'Editar bug' : 'Relatar bug'}>
         <div className="duas-colunas relatar-linha">
           <div className="campo">
             <label className="campo-rotulo" htmlFor={`${id}-titulo`}>
@@ -130,7 +136,7 @@ export function RelatarBug({ aoFechar, aoCriado }: Props) {
           </button>
           <button type="submit" className="botao botao-primario" disabled={enviando}>
             {enviando && <span className="giro" aria-hidden="true" />}
-            {enviando ? 'Enviando…' : 'Enviar relato'}
+            {enviando ? (editando ? 'Salvando…' : 'Enviando…') : editando ? 'Salvar' : 'Enviar relato'}
           </button>
         </div>
       </form>

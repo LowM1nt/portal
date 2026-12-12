@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useAuth } from '../auth/AuthProvider.tsx'
 import { erroDoServidor } from '../../ui/useCarregar.ts'
+import { Confirmar } from '../../ui/Confirmar.tsx'
 import { Painel } from '../../ui/Sobreposicao.tsx'
 import { COLUNAS, NOME_STATUS, TITULO_MAXIMO, criarItem, editarItem, moverItem, type DadosItem, type ItemRoadmap, type StatusItem } from './api.ts'
 
@@ -13,6 +14,8 @@ type Props = {
   aoConcluir: (item: ItemRoadmap, criado: boolean) => void
   /** Os dados foram salvos, mas a troca de status falhou: atualiza a lista e o painel fica aberto. */
   aoSalvarParcial: (item: ItemRoadmap, criado: boolean) => void
+  /** Excluir item existente (opcional). */
+  aoApagar?: (item: ItemRoadmap) => Promise<string | null>
 }
 
 async function lerItem(r: Response): Promise<ItemRoadmap> {
@@ -22,9 +25,10 @@ async function lerItem(r: Response): Promise<ItemRoadmap> {
 }
 
 /** Criar ou editar item do roadmap (painel lateral). Mover de status é o campo "Status". */
-export function PainelItem({ item, novo = false, aoFechar, aoConcluir, aoSalvarParcial }: Props) {
+export function PainelItem({ item, novo = false, aoFechar, aoConcluir, aoSalvarParcial, aoApagar }: Props) {
   const { api } = useAuth()
   const id = useId()
+  const [confirmando, setConfirmando] = useState(false)
   const [dados, setDados] = useState<DadosItem>(() => ({
     titulo: item?.titulo ?? '',
     descricao: item?.descricao ?? '',
@@ -90,22 +94,28 @@ export function PainelItem({ item, novo = false, aoFechar, aoConcluir, aoSalvarP
 
   const formId = `${id}-form`
   return (
-    <Painel
-      titulo={item ? 'Editar item' : 'Novo item'}
-      sobretitulo="Roadmap"
-      aoFechar={aoFechar}
-      rodape={
-        <>
-          <button type="button" className="botao botao-fantasma" onClick={aoFechar}>
-            Cancelar
-          </button>
-          <button type="submit" form={formId} className="botao botao-primario" disabled={salvando}>
-            {salvando && <span className="giro" aria-hidden="true" />}
-            {salvando ? 'Salvando…' : item ? 'Salvar' : 'Criar item'}
-          </button>
-        </>
-      }
-    >
+    <>
+      <Painel
+        titulo={item ? 'Editar item' : 'Novo item'}
+        sobretitulo="Roadmap"
+        aoFechar={aoFechar}
+        rodape={
+          <>
+            {item && aoApagar && (
+              <button type="button" className="botao botao-fantasma" disabled={salvando} onClick={() => setConfirmando(true)}>
+                Excluir
+              </button>
+            )}
+            <button type="button" className="botao botao-fantasma" onClick={aoFechar}>
+              Cancelar
+            </button>
+            <button type="submit" form={formId} className="botao botao-primario" disabled={salvando}>
+              {salvando && <span className="giro" aria-hidden="true" />}
+              {salvando ? 'Salvando…' : item ? 'Salvar' : 'Criar item'}
+            </button>
+          </>
+        }
+      >
       <form id={formId} className="form-painel" onSubmit={(e) => void salvar(e)} noValidate aria-label={item ? 'Editar item' : 'Novo item'}>
         <div className="campo">
           <label className="campo-rotulo" htmlFor={`${id}-titulo`}>
@@ -181,6 +191,17 @@ export function PainelItem({ item, novo = false, aoFechar, aoConcluir, aoSalvarP
           </p>
         )}
       </form>
-    </Painel>
+      </Painel>
+      {confirmando && item && aoApagar && (
+        <Confirmar
+          titulo="Excluir este item?"
+          texto="Ele sai do quadro e da linha do tempo. Você ainda pode desfazer pelo aviso logo depois."
+          acao="Excluir"
+          executando="Excluindo…"
+          aoConfirmar={() => aoApagar(item)}
+          aoFechar={() => setConfirmando(false)}
+        />
+      )}
+    </>
   )
 }

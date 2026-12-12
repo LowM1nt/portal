@@ -98,5 +98,40 @@ public class BugsService
         return new(ResultadoTipo.Ok, Mapear(bug));
     }
 
+    public async Task<Resultado<BugResposta>> EditarAsync(Guid id, BugPedido p, CancellationToken ct)
+    {
+        var bug = await _db.Bugs.FirstOrDefaultAsync(b => b.Id == id, ct);
+        if (bug is null) return new(ResultadoTipo.NaoEncontrado);
+
+        var titulo = p.Titulo?.Trim();
+        if (string.IsNullOrEmpty(titulo)) return Invalido("Informe o título do bug.");
+        if (titulo.Length > TituloMaximo) return Invalido($"O título do bug pode ter até {TituloMaximo} caracteres.");
+        if ((p.Relato?.Length ?? 0) > RelatoMaximo) return Invalido($"O relato pode ter até {RelatoMaximo} caracteres.");
+        if ((p.Passos?.Length ?? 0) > CampoMaximo) return Invalido($"Os passos podem ter até {CampoMaximo} caracteres.");
+        if ((p.Esperado?.Length ?? 0) > CampoMaximo) return Invalido($"O comportamento esperado pode ter até {CampoMaximo} caracteres.");
+        if ((p.Obtido?.Length ?? 0) > CampoMaximo) return Invalido($"O comportamento obtido pode ter até {CampoMaximo} caracteres.");
+        if (TextoBug.Severidade(p.Severidade) is not { } severidade)
+            return Invalido("Severidade inválida. Use baixa, media, alta ou critica.");
+
+        bug.Titulo = titulo;
+        bug.Relato = p.Relato ?? "";
+        bug.Passos = p.Passos ?? "";
+        bug.Esperado = p.Esperado ?? "";
+        bug.Obtido = p.Obtido ?? "";
+        bug.Severidade = severidade;
+        bug.AtualizadoEm = _relogio.GetUtcNow();
+        await _db.SaveChangesAsync(ct);
+        return new(ResultadoTipo.Ok, Mapear(bug));
+    }
+
+    public async Task<bool> ApagarAsync(Guid id, CancellationToken ct)
+    {
+        var bug = await _db.Bugs.FirstOrDefaultAsync(b => b.Id == id, ct);
+        if (bug is null) return false;
+        _db.Bugs.Remove(bug);
+        await _db.SaveChangesAsync(ct);
+        return true;
+    }
+
     private static Resultado<BugResposta> Invalido(string erro) => new(ResultadoTipo.Invalido, Erro: erro);
 }

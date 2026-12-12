@@ -61,7 +61,7 @@ describe('"Esperando você" com o login do GitHub', () => {
     stubApi({ 'GET /api/revisoes': PRS })
     montarApp('#/revisoes')
     expect(await screen.findByText(/pra ver só o que espera a sua revisão/)).toBeInTheDocument()
-    expect(screen.queryByRole('navigation', { name: 'Quais PRs mostrar' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Esperando você/ })).not.toBeInTheDocument()
     expect(within(screen.getByRole('list', { name: 'PRs esperando revisão' })).getAllByRole('link')).toHaveLength(3)
   })
 
