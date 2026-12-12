@@ -53,6 +53,26 @@ public static class SegurancaExtensions
         return services;
     }
 
+    /// <summary>
+    /// Cabeçalhos defensivos em todas as respostas da API (nosniff, anti-iframe, CSP fechada)
+    /// e <c>Cache-Control: no-store</c> em rotas privadas <c>/api/*</c> (fora <c>/api/demo</c>).
+    /// </summary>
+    public static IApplicationBuilder UseCabecalhosDeSeguranca(this IApplicationBuilder app) => app.Use(async (ctx, next) =>
+    {
+        ctx.Response.OnStarting(() =>
+        {
+            var h = ctx.Response.Headers;
+            h.XContentTypeOptions = "nosniff";
+            h.XFrameOptions = "DENY";
+            h["Referrer-Policy"] = "no-referrer";
+            h.ContentSecurityPolicy = "default-src 'none'; frame-ancestors 'none'";
+            if (ctx.Request.Path.StartsWithSegments("/api") && !ctx.Request.Path.StartsWithSegments("/api/demo"))
+                h.CacheControl = "no-store";
+            return Task.CompletedTask;
+        });
+        await next(ctx);
+    });
+
     private static FixedWindowRateLimiterOptions Janela(int porMinuto) => new()
     {
         PermitLimit = porMinuto,
