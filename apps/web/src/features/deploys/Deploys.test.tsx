@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { chamadas, json, montarApp, stubApi } from '../../test/app.ts'
 import { rotuloSemana } from '../calendario/semana.ts'
+import { rotuloMes } from '../calendario/mes.ts'
 
 const REPOS = [
   { id: 'r1', nome: 'acme/api' },
@@ -165,5 +166,76 @@ describe('Detalhe do deploy', () => {
     stubApi({ 'GET /api/deploys/d1': 500 })
     montarApp('#/deploys/d1')
     expect(await screen.findByText('Não deu pra abrir o deploy')).toBeInTheDocument()
+  })
+
+  it('editar deploy atualiza título e salva via PUT', async () => {
+    let atual = { ...D1 }
+    const f = stubApi({
+      'GET /api/repositorios': REPOS,
+      'GET /api/deploys': () => json([atual]),
+      'GET /api/deploys/d1': () => json(atual),
+      'PUT /api/deploys/d1': (init: RequestInit | undefined) => {
+        atual = { ...atual, ...JSON.parse(String(init?.body)) }
+        return json(atual)
+      },
+    })
+    montarApp('#/deploys/d1')
+    const painel = await screen.findByRole('dialog', { name: 'Filtro por ambiente' })
+    fireEvent.click(within(painel).getByRole('button', { name: 'Editar' }))
+    const form = await screen.findByRole('dialog', { name: 'Editar deploy' })
+    fireEvent.change(await within(form).findByLabelText('Título'), { target: { value: 'Filtro por ambiente v2' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Salvar' }))
+    expect(await screen.findByText('Deploy atualizado!')).toBeInTheDocument()
+    expect(chamadas(f, 'PUT /api/deploys/d1')[0].corpo).toMatchObject({ titulo: 'Filtro por ambiente v2' })
+    expect(await screen.findByRole('dialog', { name: 'Filtro por ambiente v2' })).toBeInTheDocument()
+  })
+
+  it('cancelar deploy pede confirmação e permite desfazer pelo toast', async () => {
+    let status = 'agendado'
+    const f = stubApi({
+      'GET /api/repositorios': REPOS,
+      'GET /api/deploys': () => json([{ ...D1, status }]),
+      'GET /api/deploys/d1': () => json({ ...D1, status }),
+      'DELETE /api/deploys/d1': () => {
+        status = 'cancelado'
+        return json({ ...D1, status })
+      },
+      'POST /api/deploys/d1/restaurar': () => {
+        status = 'agendado'
+        return json({ ...D1, status })
+      },
+    })
+    montarApp('#/deploys/d1')
+    const painel = await screen.findByRole('dialog', { name: 'Filtro por ambiente' })
+    fireEvent.click(within(painel).getByRole('button', { name: 'Cancelar deploy' }))
+    const modal = await screen.findByRole('dialog', { name: 'Cancelar este deploy?' })
+    fireEvent.click(within(modal).getByRole('button', { name: 'Cancelar deploy' }))
+    expect(await screen.findByText('Deploy cancelado')).toBeInTheDocument()
+    expect(chamadas(f, 'DELETE /api/deploys/d1')).toHaveLength(1)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Desfazer' }))
+    expect(await screen.findByText('Deploy restaurado!')).toBeInTheDocument()
+    expect(chamadas(f, 'POST /api/deploys/d1/restaurar')).toHaveLength(1)
+  })
+})
+
+describe('Visões Mês e Lista dos deploys', () => {
+  it('alterna para Mês e Lista buscando por ?mes=AAAA-MM', async () => {
+    const esteMes = rotuloMes(new Date())
+    const f = stubApi({
+      'GET /api/deploys': (_: RequestInit | undefined, url: URL) =>
+        json(url.searchParams.get('mes') === esteMes || url.searchParams.get('semana') === ESTA_SEMANA ? [D1] : []),
+    })
+    montarApp('#/deploys')
+    await screen.findByText('Filtro por ambiente')
+
+    fireEvent.click(screen.getByRole('link', { name: 'Mês' }))
+    expect(window.location.hash).toBe('#/deploys?v=mes')
+    expect(await screen.findByRole('list', { name: 'Deploys do mês' })).toBeInTheDocument()
+    expect(chamadas(f, 'GET /api/deploys').some((c) => c.url.includes(`mes=${esteMes}`))).toBe(true)
+
+    fireEvent.click(screen.getByRole('link', { name: 'Lista' }))
+    expect(window.location.hash).toBe('#/deploys?v=lista')
+    expect(await screen.findByRole('table', { name: 'Lista de deploys do mês' })).toBeInTheDocument()
   })
 })

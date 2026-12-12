@@ -12,8 +12,14 @@ public static class DeploysEndpoints
     {
         var api = app.MapGroup("/api/deploys").RequerWorkspace();
 
-        api.MapGet("", async (string? semana, DeploysService servico, CancellationToken ct) =>
-            Converter(await servico.ListarPorSemanaAsync(semana, ct)));
+        api.MapGet("", async (string? semana, string? mes, DeploysService servico, CancellationToken ct) =>
+        {
+            if (!string.IsNullOrWhiteSpace(semana) && !string.IsNullOrWhiteSpace(mes))
+                return Results.BadRequest(new { erro = "Informe apenas semana ou mes, não os dois ao mesmo tempo." });
+            if (!string.IsNullOrWhiteSpace(mes))
+                return Converter(await servico.ListarPorMesAsync(mes, ct));
+            return Converter(await servico.ListarPorSemanaAsync(semana, ct));
+        });
 
         api.MapGet("/{id:guid}", async (Guid id, DeploysService servico, CancellationToken ct) =>
             await servico.ObterAsync(id, ct) is { } d ? Results.Ok(d) : Results.NotFound());
@@ -33,6 +39,9 @@ public static class DeploysEndpoints
 
         api.MapDelete("/{id:guid}", async (Guid id, DeploysService servico, CancellationToken ct) =>
             Converter(await servico.CancelarAsync(id, ct)));
+
+        api.MapPost("/{id:guid}/restaurar", async (Guid id, DeploysService servico, CancellationToken ct) =>
+            Converter(await servico.RestaurarAsync(id, ct)));
 
         // Repositórios do workspace (para o formulário de deploy). O query filter limita ao workspace atual.
         app.MapGroup("/api/repositorios").RequerWorkspace()

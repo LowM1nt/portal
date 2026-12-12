@@ -6,23 +6,24 @@ import { Carregando, EstadoErro, EstadoVazio } from '../../ui/Estados.tsx'
 import { IconeRepositorio } from '../../ui/icones.tsx'
 import { Painel } from '../../ui/Sobreposicao.tsx'
 import { erroDoServidor, lerLista, useCarregar } from '../../ui/useCarregar.ts'
-import { AMBIENTES, LIMITES, criarDeploy, instanteDoFormulario, type Repositorio } from './api.ts'
+import { AMBIENTES, LIMITES, criarDeploy, editarDeploy, instanteDoFormulario, type Repositorio } from './api.ts'
 
-type Props = { aoFechar: () => void; aoCriado: (deploy: Deploy) => void }
+type Props = { deploy?: Deploy; aoFechar: () => void; aoCriado: (deploy: Deploy) => void }
 
 const FORM = 'form-novo-deploy'
 
-/** "Novo deploy": painel lateral com título, repositório, dia, hora e ambiente. */
-export function NovoDeploy({ aoFechar, aoCriado }: Props) {
+/** "Novo deploy" ou "Editar deploy": painel lateral com título, repositório, dia, hora e ambiente. */
+export function NovoDeploy({ deploy, aoFechar, aoCriado }: Props) {
+  const editando = !!deploy
   const { api, workspaceAtivo } = useAuth()
   const id = useId()
   const carregar = useCallback(() => lerLista<Repositorio>(api('/api/repositorios')), [api])
   const repos = useCarregar(carregar, workspaceAtivo?.id ?? null)
-  const [titulo, setTitulo] = useState('')
-  const [repo, setRepo] = useState('')
-  const [data, setData] = useState(() => chaveDia(new Date()))
-  const [hora, setHora] = useState('16:00')
-  const [ambiente, setAmbiente] = useState('producao')
+  const [titulo, setTitulo] = useState(deploy?.titulo ?? '')
+  const [repo, setRepo] = useState(deploy?.repositorioId ?? '')
+  const [data, setData] = useState(() => (deploy ? deploy.agendadoPara.slice(0, 10) : chaveDia(new Date())))
+  const [hora, setHora] = useState(() => (deploy ? deploy.agendadoPara.slice(11, 16) : '16:00'))
+  const [ambiente, setAmbiente] = useState(deploy?.ambiente ?? 'producao')
   const [erro, setErro] = useState('')
   const [campoErrado, setCampoErrado] = useState<'titulo' | 'data' | null>(null)
   const [enviando, setEnviando] = useState(false)
@@ -45,12 +46,15 @@ export function NovoDeploy({ aoFechar, aoCriado }: Props) {
     setCampoErrado(null)
     setEnviando(true)
     try {
-      const r = await criarDeploy(api, { repositorioId: repoEscolhido, titulo: t, ambiente, agendadoPara: instanteDoFormulario(data, hora) })
+      const dados = { repositorioId: repoEscolhido, titulo: t, ambiente, agendadoPara: instanteDoFormulario(data, hora) }
+      const r = editando && deploy ? await editarDeploy(api, deploy.id, dados) : await criarDeploy(api, dados)
       if (r.ok) return aoCriado((await r.json()) as Deploy)
-      if (r.status === 400) setErro((await erroDoServidor(r)) ?? 'Algum campo não passou na validação. Confere e tenta de novo.')
-      else if (r.status !== 401) setErro('Ops, não deu pra criar o deploy. Tenta de novo em instantes.')
+      if (r.status === 400 || r.status === 409)
+        setErro((await erroDoServidor(r)) ?? 'Algum campo não passou na validação. Confere e tenta de novo.')
+      else if (r.status !== 401)
+        setErro(editando ? 'Ops, não deu pra salvar o deploy. Tenta de novo em instantes.' : 'Ops, não deu pra criar o deploy. Tenta de novo em instantes.')
     } catch {
-      setErro('Ops, não deu pra criar. Sem conexão? Tenta de novo em instantes.')
+      setErro(editando ? 'Ops, não deu pra salvar. Sem conexão? Tenta de novo em instantes.' : 'Ops, não deu pra criar. Sem conexão? Tenta de novo em instantes.')
     } finally {
       setEnviando(false)
     }
@@ -82,7 +86,7 @@ export function NovoDeploy({ aoFechar, aoCriado }: Props) {
     )
   } else {
     corpo = (
-      <form id={FORM} className="form-sobre form-painel" onSubmit={(e) => void enviar(e)} noValidate aria-label="Novo deploy">
+      <form id={FORM} className="form-sobre form-painel" onSubmit={(e) => void enviar(e)} noValidate aria-label={editando ? 'Editar deploy' : 'Novo deploy'}>
         <div className="campo">
           <label className="campo-rotulo" htmlFor={`${id}-titulo`}>
             Título
@@ -165,7 +169,7 @@ export function NovoDeploy({ aoFechar, aoCriado }: Props) {
   const pronto = repos.estado === 'pronto' && lista.length > 0
   return (
     <Painel
-      titulo="Novo deploy"
+      titulo={editando ? 'Editar deploy' : 'Novo deploy'}
       sobretitulo="Deploys"
       aoFechar={aoFechar}
       rodape={
@@ -176,7 +180,7 @@ export function NovoDeploy({ aoFechar, aoCriado }: Props) {
           {pronto && (
             <button type="submit" form={FORM} className="botao botao-primario" disabled={enviando}>
               {enviando && <span className="giro" aria-hidden="true" />}
-              {enviando ? 'Criando…' : 'Criar deploy'}
+              {enviando ? (editando ? 'Salvando…' : 'Criando…') : editando ? 'Salvar' : 'Criar deploy'}
             </button>
           )}
         </>

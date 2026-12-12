@@ -17,6 +17,7 @@ import { PainelDeploy } from './features/deploys/PainelDeploy.tsx'
 import { Metricas } from './features/metricas/Metricas.tsx'
 import { PERIODOS, periodoDaRota } from './features/metricas/formato.ts'
 import { diasDaSemana, periodo, rotuloSemana } from './features/calendario/semana.ts'
+import { hrefDeploys, visaoDeploysDaRota } from './features/calendario/mes.ts'
 import { DemoPage } from './features/demo/DemoPage.tsx'
 import { NaoEncontrado } from './features/erros/NaoEncontrado.tsx'
 import { Inicio } from './features/inicio/Inicio.tsx'
@@ -302,11 +303,14 @@ function TelasDoWorkspace() {
   else if (destino === 'roadmap') corpo = <Roadmap rota={rota} ir={ir} />
   else if (destino === 'metricas') corpo = <Metricas semanas={periodoDaRota(rota.params)} />
   else if (destino === 'config') corpo = <Config rota={rota} />
-  else
+  else {
+    const visaoDeploys = visaoDeploysDaRota(rota.params)
     corpo = (
       <Calendario
         versao={versaoDeploys}
-        aoAbrir={(id) => ir(`#/deploys/${encodeURIComponent(id)}`)}
+        visao={visaoDeploys}
+        aoMudarVisao={(v) => ir(hrefDeploys(v))}
+        aoAbrir={(id) => ir(`#/deploys/${encodeURIComponent(id)}${visaoDeploys === 'semana' ? '' : `?v=${visaoDeploys}`}`)}
         acaoVazio={
           <button type="button" className="botao botao-primario" onClick={novoDeploy}>
             <IconeNovo />
@@ -315,6 +319,7 @@ function TelasDoWorkspace() {
         }
       />
     )
+  }
 
   return (
     <>
@@ -356,7 +361,11 @@ function TelasDoWorkspace() {
       {relatando && pronto && <RelatarBug aoFechar={() => setRelatando(false)} aoCriado={bugCriado} />}
       {criandoDeploy && pronto && <NovoDeploy aoFechar={() => setCriandoDeploy(false)} aoCriado={deployCriado} />}
       {idDeploy && pronto && (
-        <PainelDeploy id={idDeploy} aoFechar={() => ir('#/deploys')} aoMudar={() => setVersaoDeploys((v) => v + 1)} />
+        <PainelDeploy
+          id={idDeploy}
+          aoFechar={() => ir(hrefDeploys(visaoDeploysDaRota(rota.params)))}
+          aoMudar={() => setVersaoDeploys((v) => v + 1)}
+        />
       )}
     </>
   )
