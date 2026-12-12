@@ -6,7 +6,7 @@ import { useAvisoDeErro, useAvisos } from '../../ui/avisos.ts'
 import { Carregando, EstadoErro, EstadoVazio } from '../../ui/Estados.tsx'
 import { IconeBugs, IconeDiscord, IconePessoa } from '../../ui/icones.tsx'
 import type { Rota } from '../../ui/rota.ts'
-import { ABAS, SEVERIDADES, STATUS, abaDoStatus, moverBug, quemRelatou, type Aba, type Bug, type Severidade, type StatusBug } from './api.ts'
+import { ABAS, SEVERIDADES, STATUS, abaDoStatus, apagarBug, criarBug, moverBug, quemRelatou, type Aba, type Bug, type Severidade, type StatusBug } from './api.ts'
 import { PainelBug } from './PainelBug.tsx'
 import './bugs.css'
 
@@ -67,6 +67,47 @@ export function Bugs({ rota, ir, aoRelatar }: Props) {
     const destino = ABAS.find((a) => a.id === abaDoStatus(novo.status))!
     avisar({ tipo: 'ok', titulo: AVISO_MOVIDO[novo.status], texto: `“${novo.titulo}” foi pra ${destino.nome}.` })
     ir(`#/bugs?f=${destino.id}`)
+  }
+
+  function atualizar(salvo: Bug) {
+    bugs.definir((atual) => atual.map((b) => (b.id === salvo.id ? salvo : b)))
+    avisar({ tipo: 'ok', titulo: 'Bug atualizado!', texto: `“${salvo.titulo}” foi salvo.` })
+  }
+
+  async function apagar(bug: Bug): Promise<string | null> {
+    const r = await apagarBug(api, bug.id)
+    if (!r.ok) {
+      if (r.status === 401) return null
+      return 'Não deu pra excluir o bug. Tenta de novo em instantes.'
+    }
+    bugs.definir((atual) => atual.filter((b) => b.id !== bug.id))
+    fecharPainel()
+    avisar({
+      tipo: 'ok',
+      titulo: 'Bug excluído',
+      texto: `“${bug.titulo}” saiu da lista.`,
+      acao: {
+        rotulo: 'Desfazer',
+        executar: () => {
+          void criarBug(api, {
+            titulo: bug.titulo,
+            relato: bug.relato,
+            passos: bug.passos,
+            esperado: bug.esperado,
+            obtido: bug.obtido,
+            severidade: bug.severidade,
+          })
+            .then(async (res) => {
+              if (!res.ok) return
+              const restaurado = (await res.json()) as Bug
+              bugs.definir((atual) => [restaurado, ...atual])
+              avisar({ tipo: 'ok', titulo: 'Bug restaurado!', texto: `“${restaurado.titulo}” voltou pra lista.` })
+            })
+            .catch(() => avisar({ tipo: 'erro', titulo: 'Não deu pra desfazer', texto: 'Sem conexão? Tenta de novo.' }))
+        },
+      },
+    })
+    return null
   }
 
   let corpo
@@ -181,7 +222,7 @@ export function Bugs({ rota, ir, aoRelatar }: Props) {
         </div>
       )}
       {corpo}
-      {aberto !== undefined && <PainelBug bug={aberto} aoFechar={fecharPainel} aoMover={mover} />}
+      {aberto !== undefined && <PainelBug bug={aberto} aoFechar={fecharPainel} aoMover={mover} aoAtualizar={atualizar} aoApagar={apagar} />}
     </section>
   )
 }

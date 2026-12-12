@@ -26,7 +26,7 @@ import { PrimeirosPassos } from './features/primeiros-passos/PrimeirosPassos.tsx
 import { passoDaRota, usePrimeirosPassosAutomatico } from './features/primeiros-passos/primeirosPassos.ts'
 import { contadores, usePendencias } from './features/pendencias/pendencias.ts'
 import { PendenciasProvider } from './features/pendencias/PendenciasProvider.tsx'
-import { FilaRevisao } from './features/revisoes/FilaRevisao.tsx'
+import { FilaRevisao, type FiltroRevisoes } from './features/revisoes/FilaRevisao.tsx'
 import { Roadmap } from './features/roadmap/Roadmap.tsx'
 import { Triagem } from './features/triagem/Triagem.tsx'
 import { hrefRoadmap, visaoDaRota } from './features/roadmap/visao.ts'
@@ -297,7 +297,11 @@ function TelasDoWorkspace() {
       </div>
     )
   } else if (destino === 'inicio') corpo = <Inicio />
-  else if (destino === 'revisoes') corpo = <FilaRevisao soMinhas={rota.params.get('f') !== 'todas'} />
+  else if (destino === 'revisoes') {
+    const f = rota.params.get('f')
+    const filtro: FiltroRevisoes = f === 'todas' || f === 'sem' || f === 'arquivadas' ? f : 'minhas'
+    corpo = <FilaRevisao soMinhas={filtro === 'minhas'} filtro={filtro} />
+  }
   else if (destino === 'bugs') corpo = <Bugs rota={rota} ir={ir} aoRelatar={relatar} />
   else if (destino === 'triagem') corpo = <Triagem />
   else if (destino === 'roadmap') corpo = <Roadmap rota={rota} ir={ir} />

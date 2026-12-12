@@ -3,10 +3,12 @@ import { useAuth } from '../auth/AuthProvider.tsx'
 import { pedeRevisaoDe } from '../conta/github.ts'
 import { buscarFila, type PrRevisao, type StatusCi } from './api.ts'
 import { haQuantoTempo } from './tempo.ts'
-import { useAvisoDeErro } from '../../ui/avisos.ts'
+import { useAvisoDeErro, useAvisos } from '../../ui/avisos.ts'
 import { Carregando, EstadoErro, EstadoVazio } from '../../ui/Estados.tsx'
 import { IconeRevisoes } from '../../ui/icones.tsx'
 import './fila.css'
+
+export type FiltroRevisoes = 'minhas' | 'todas' | 'sem' | 'arquivadas'
 
 const CI: Record<StatusCi, { rotulo: string; classe: string }> = {
   sucesso: { rotulo: 'Sucesso', classe: 'selo-ok' },
@@ -17,15 +19,44 @@ const CI: Record<StatusCi, { rotulo: string; classe: string }> = {
 
 type Resultado = { chave: string; lista: PrRevisao[] | null }
 
-/** `soMinhas`: com o login do GitHub configurado, começa em "Esperando você" (`#/revisoes?f=todas` mostra tudo). */
-export function FilaRevisao({ soMinhas = true }: { soMinhas?: boolean }) {
+const chavePr = (p: Pick<PrRevisao, 'repositorio' | 'numero'>) => `${p.repositorio}#${p.numero}`
+
+function lerArquivadas(wsId: string): string[] {
+  if (!wsId) return []
+  try {
+    const bruto = window.localStorage.getItem(`releasy:revisoes-arquivadas:${wsId}`)
+    const parsed: unknown = bruto ? JSON.parse(bruto) : []
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : []
+  } catch {
+    return []
+  }
+}
+
+function salvarArquivadas(wsId: string, lista: string[]) {
+  if (!wsId) return
+  try {
+    window.localStorage.setItem(`releasy:revisoes-arquivadas:${wsId}`, JSON.stringify(lista))
+  } catch {
+    // Armazenamento bloqueado/cheio: mantém só em memória.
+  }
+}
+
+/**
+ * Fila de revisão: suporta Esperando você, Todas, Sem revisor e Arquivadas (`#/revisoes?f=...`).
+ * `soMinhas` permanece para compatibilidade: quando `filtro` não é passado, `soMinhas` escolhe entre `minhas` e `todas`.
+ */
+export function FilaRevisao({ soMinhas = true, filtro }: { soMinhas?: boolean; filtro?: FiltroRevisoes }) {
   const { api, workspaceAtivo, githubLogin } = useAuth()
+  const { avisar } = useAvisos()
+  const wsId = workspaceAtivo?.id ?? ''
   const [tentativa, setTentativa] = useState(0)
   const [resultado, setResultado] = useState<Resultado | null>(null)
   const [repo, setRepo] = useState('')
   const [revisor, setRevisor] = useState('')
+  const [arqEstado, setArqEstado] = useState<{ wsId: string; lista: string[] }>(() => ({ wsId, lista: lerArquivadas(wsId) }))
+  const arquivadas = arqEstado.wsId === wsId ? arqEstado.lista : lerArquivadas(wsId)
   const id = useId()
-  const chave = `${workspaceAtivo?.id ?? ''}#${tentativa}`
+  const chave = `${wsId}#${tentativa}`
 
   useEffect(() => {
     let ativo = true
@@ -40,6 +71,32 @@ export function FilaRevisao({ soMinhas = true }: { soMinhas?: boolean }) {
   const lista = resultado?.chave === chave ? resultado.lista : null
   const pronto = resultado?.chave === chave
   useAvisoDeErro(pronto && lista === null, 'A fila não veio', 'Pode ser a conexão. Dá pra tentar de novo ali na fila.')
+
+  const arquivadasSet = useMemo(() => new Set(arquivadas), [arquivadas])
+  const ativas = useMemo(() => (lista ?? []).filter((p) => !arquivadasSet.has(chavePr(p))), [lista, arquivadasSet])
+  const listaArquivadas = useMemo(() => (lista ?? []).filter((p) => arquivadasSet.has(chavePr(p))), [lista, arquivadasSet])
+
+  const filtroAtivo: FiltroRevisoes = filtro ?? (soMinhas ? 'minhas' : 'todas')
+  const minhas = Boolean(githubLogin) && filtroAtivo === 'minhas'
+
+  function alternarArquivo(p: PrRevisao, arquivar: boolean) {
+    const k = chavePr(p)
+    const aplicar = (novoEstado: boolean) => {
+      setArqEstado((atual) => {
+        const baseLista = atual.wsId === wsId ? atual.lista : lerArquivadas(wsId)
+        const next = novoEstado ? [...new Set([...baseLista, k])] : baseLista.filter((x) => x !== k)
+        salvarArquivadas(wsId, next)
+        return { wsId, lista: next }
+      })
+    }
+    aplicar(arquivar)
+    avisar({
+      tipo: 'ok',
+      titulo: arquivar ? 'PR arquivada' : 'PR voltou pra fila',
+      texto: `“${p.titulo}” ${arquivar ? 'foi pra aba Arquivadas.' : 'voltou pras revisões ativas.'}`,
+      acao: { rotulo: 'Desfazer', executar: () => aplicar(!arquivar) },
+    })
+  }
 
   const repositorios = useMemo(() => [...new Set((lista ?? []).map((p) => p.repositorio))].sort(), [lista])
   const revisores = useMemo(() => [...new Set((lista ?? []).flatMap((p) => p.revisores))].sort(), [lista])
@@ -64,13 +121,16 @@ export function FilaRevisao({ soMinhas = true }: { soMinhas?: boolean }) {
       </div>
     )
   } else {
-    const minhas = Boolean(githubLogin) && soMinhas
-    const visiveis = lista.filter(
-      (p) =>
-        (!minhas || pedeRevisaoDe(p.revisores, githubLogin)) &&
-        (!repo || p.repositorio === repo) &&
-        (!revisor || p.revisores.includes(revisor)),
-    )
+    const base =
+      filtroAtivo === 'arquivadas'
+        ? listaArquivadas
+        : filtroAtivo === 'sem'
+          ? ativas.filter((p) => p.revisores.length === 0)
+          : minhas
+            ? ativas.filter((p) => pedeRevisaoDe(p.revisores, githubLogin))
+            : ativas
+
+    const visiveis = base.filter((p) => (!repo || p.repositorio === repo) && (!revisor || p.revisores.includes(revisor)))
     const filtrando = Boolean(repo || revisor)
     const agora = new Date()
     corpo =
@@ -78,13 +138,23 @@ export function FilaRevisao({ soMinhas = true }: { soMinhas?: boolean }) {
         <div className="cartao">
           <EstadoVazio
             icone={<IconeRevisoes />}
-            titulo={minhas && !filtrando ? 'Nada esperando você' : 'Nenhuma PR esperando revisão'}
+            titulo={
+              filtroAtivo === 'arquivadas'
+                ? 'Nenhuma PR arquivada'
+                : filtroAtivo === 'sem' && !filtrando
+                  ? 'Todas as PRs têm revisor'
+                  : minhas && !filtrando
+                    ? 'Nada esperando você'
+                    : 'Nenhuma PR esperando revisão'
+            }
             texto={
               filtrando
                 ? 'Nada com esses filtros. Que tal ver tudo?'
-                : minhas
-                  ? 'Ninguém pediu a sua revisão agora. Dá uma olhada na fila do time em "Todas".'
-                  : 'Fila zerada! Bom trabalho, time.'
+                : filtroAtivo === 'arquivadas'
+                  ? 'Quando você arquivar uma PR da fila, ela fica guardada aqui.'
+                  : minhas
+                    ? 'Ninguém pediu a sua revisão agora. Dá uma olhada na fila do time em "Todas".'
+                    : 'Fila zerada! Bom trabalho, time.'
             }
             acao={
               filtrando && (
@@ -114,8 +184,9 @@ export function FilaRevisao({ soMinhas = true }: { soMinhas?: boolean }) {
           <ul className="fila-lista" aria-label="PRs esperando revisão">
             {visiveis.map((p) => {
               const ci = CI[p.statusCi] ?? CI['sem CI']
+              const arquivada = arquivadasSet.has(chavePr(p))
               return (
-                <li key={`${p.repositorio}#${p.numero}`} className="fila-linha">
+                <li key={chavePr(p)} className="fila-linha">
                   <span className="fila-pr">
                     <a href={p.url} target="_blank" rel="noopener noreferrer" className="fila-titulo">
                       {p.titulo}
@@ -127,7 +198,16 @@ export function FilaRevisao({ soMinhas = true }: { soMinhas?: boolean }) {
                   <span className="fila-ci">
                     <span className={`selo ${ci.classe}`}>{ci.rotulo}</span>
                   </span>
-                  <span className="fila-tempo">{haQuantoTempo(p.atualizadaEm, agora)}</span>
+                  <span className="fila-tempo">
+                    <span>{haQuantoTempo(p.atualizadaEm, agora)}</span>
+                    <button
+                      type="button"
+                      className="link-botao"
+                      onClick={() => alternarArquivo(p, !arquivada)}
+                    >
+                      {arquivada ? 'Desarquivar' : 'Arquivar'}
+                    </button>
+                  </span>
                 </li>
               )
             })}
@@ -138,15 +218,29 @@ export function FilaRevisao({ soMinhas = true }: { soMinhas?: boolean }) {
 
   return (
     <section className="fila-revisao" aria-label="Fila de revisão">
-      {pronto && lista !== null && githubLogin && (
+      {pronto && lista !== null && (
         <nav className="segmento" aria-label="Quais PRs mostrar">
-          <a className="segmento-op" href="#/revisoes" aria-current={soMinhas ? 'true' : undefined}>
-            Esperando você
-            <span className="segmento-cont">{lista.filter((p) => pedeRevisaoDe(p.revisores, githubLogin)).length}</span>
-          </a>
-          <a className="segmento-op" href="#/revisoes?f=todas" aria-current={soMinhas ? undefined : 'true'}>
+          {githubLogin && (
+            <a className="segmento-op" href="#/revisoes" aria-current={filtroAtivo === 'minhas' ? 'true' : undefined}>
+              Esperando você
+              <span className="segmento-cont">{ativas.filter((p) => pedeRevisaoDe(p.revisores, githubLogin)).length}</span>
+            </a>
+          )}
+          <a
+            className="segmento-op"
+            href="#/revisoes?f=todas"
+            aria-current={filtroAtivo === 'todas' || (!githubLogin && filtroAtivo === 'minhas') ? 'true' : undefined}
+          >
             Todas
-            <span className="segmento-cont">{lista.length}</span>
+            <span className="segmento-cont">{ativas.length}</span>
+          </a>
+          <a className="segmento-op" href="#/revisoes?f=sem" aria-current={filtroAtivo === 'sem' ? 'true' : undefined}>
+            Sem revisor
+            <span className="segmento-cont">{ativas.filter((p) => p.revisores.length === 0).length}</span>
+          </a>
+          <a className="segmento-op" href="#/revisoes?f=arquivadas" aria-current={filtroAtivo === 'arquivadas' ? 'true' : undefined}>
+            Arquivadas
+            <span className="segmento-cont">{listaArquivadas.length}</span>
           </a>
         </nav>
       )}

@@ -69,5 +69,11 @@ const json = (corpo: unknown): RequestInit => ({
 
 export const criarBug = (api: Api, bug: NovoBug) => api('/api/bugs', { method: 'POST', ...json({ ...bug, origem: 'manual' }) })
 
+export const editarBug = (api: Api, id: string, bug: NovoBug) =>
+  api(`/api/bugs/${encodeURIComponent(id)}`, { method: 'PUT', ...json(bug) })
+
+export const apagarBug = (api: Api, id: string) =>
+  api(`/api/bugs/${encodeURIComponent(id)}`, { method: 'DELETE' })
+
 export const moverBug = (api: Api, id: string, status: StatusBug) =>
   api(`/api/bugs/${encodeURIComponent(id)}/status`, { method: 'PATCH', ...json({ status }) })

@@ -1,14 +1,18 @@
 import { useState } from 'react'
 import { haQuantoTempo } from '../revisoes/tempo.ts'
 import { SugestaoNoBug } from '../triagem/SugestaoNoBug.tsx'
+import { Confirmar } from '../../ui/Confirmar.tsx'
 import { Painel } from '../../ui/Sobreposicao.tsx'
 import { SEVERIDADES, STATUS, quemRelatou, type Bug, type StatusBug } from './api.ts'
+import { RelatarBug } from './RelatarBug.tsx'
 
 type Props = {
   /** `null`: o link aponta para um bug que não existe (ou é de outro workspace). */
   bug: Bug | null
   aoFechar: () => void
   aoMover: (bug: Bug, status: StatusBug) => Promise<void>
+  aoAtualizar?: (bug: Bug) => void
+  aoApagar?: (bug: Bug) => Promise<string | null>
 }
 
 type Passo = { status: StatusBug; rotulo: string; carregando: string }
@@ -32,8 +36,10 @@ function Texto({ valor, vazio }: { valor: string; vazio: string }) {
 }
 
 /** Detalhe do bug no painel lateral: relato original, passos, esperado × obtido e mover de status. */
-export function PainelBug({ bug, aoFechar, aoMover }: Props) {
+export function PainelBug({ bug, aoFechar, aoMover, aoAtualizar, aoApagar }: Props) {
   const [movendo, setMovendo] = useState<StatusBug | null>(null)
+  const [editando, setEditando] = useState(false)
+  const [confirmando, setConfirmando] = useState(false)
 
   if (!bug) {
     return (
@@ -72,21 +78,47 @@ export function PainelBug({ bug, aoFechar, aoMover }: Props) {
     </button>
   )
 
+  if (editando && aoAtualizar) {
+    return (
+      <RelatarBug
+        bug={bug}
+        aoFechar={() => setEditando(false)}
+        aoCriado={(salvo) => {
+          setEditando(false)
+          aoAtualizar(salvo)
+        }}
+      />
+    )
+  }
+
   return (
-    <Painel
-      titulo={bug.titulo}
-      sobretitulo={`Bug · ${bug.origem === 'discord' ? 'Discord' : 'Relatado pelo time'}`}
-      aoFechar={aoFechar}
-      rodape={
-        <>
-          <button type="button" className="botao botao-fantasma empurra so-desk" onClick={aoFechar}>
-            Fechar
-          </button>
-          {outro && botao(outro, 'botao-secundario')}
-          {principal && botao(principal, 'botao-primario')}
-        </>
-      }
-    >
+    <>
+      <Painel
+        titulo={bug.titulo}
+        sobretitulo={`Bug · ${bug.origem === 'discord' ? 'Discord' : 'Relatado pelo time'}`}
+        aoFechar={aoFechar}
+        rodape={
+          <>
+            {aoApagar && (
+              <button type="button" className="botao botao-fantasma" disabled={movendo !== null} onClick={() => setConfirmando(true)}>
+                Excluir
+              </button>
+            )}
+            {aoAtualizar && (
+              <button type="button" className="botao botao-secundario" disabled={movendo !== null} onClick={() => setEditando(true)}>
+                Editar
+              </button>
+            )}
+            {!aoApagar && !aoAtualizar && (
+              <button type="button" className="botao botao-fantasma empurra so-desk" onClick={aoFechar}>
+                Fechar
+              </button>
+            )}
+            {outro && botao(outro, 'botao-secundario')}
+            {principal && botao(principal, 'botao-primario')}
+          </>
+        }
+      >
       <dl className="meta">
         <dt>Severidade</dt>
         <dd>
@@ -126,6 +158,17 @@ export function PainelBug({ bug, aoFechar, aoMover }: Props) {
           <Texto valor={bug.obtido} vazio="Não informado." />
         </div>
       </div>
-    </Painel>
+      </Painel>
+      {confirmando && aoApagar && (
+        <Confirmar
+          titulo="Excluir este bug?"
+          texto="Ele some da lista do workspace. Você ainda pode desfazer logo depois pelo aviso."
+          acao="Excluir"
+          executando="Excluindo…"
+          aoConfirmar={() => aoApagar(bug)}
+          aoFechar={() => setConfirmando(false)}
+        />
+      )}
+    </>
   )
 }
