@@ -2,6 +2,9 @@
    Só tokens (cor, espaço, raio, fonte); medidas fixas só em altura mínima. */
 
 .calendario { display: grid; gap: var(--e4); min-width: 0; }
+.calendario-topo {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--e3); min-width: 0;
+}
 .calendario-barra { display: flex; align-items: center; gap: var(--e3); min-width: 0; }
 .calendario-semana {
   margin: 0; min-width: 0; font: var(--t-subtitulo); letter-spacing: var(--aperto-titulo);
@@ -54,6 +57,28 @@ a.dep-titulo { text-decoration: none; }
 .semana-carregando .osso-linha { height: 20px; width: 60%; }
 .semana-carregando .osso-cartao { height: 88px; }
 
+/* Visão Mês: 7 colunas no computador; no celular mostra só os dias com deploy empilhados. */
+.mes-bloco { display: grid; gap: var(--e2); min-width: 0; }
+.mes-cab-dias {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--e2);
+  padding: 0 var(--e2); font: var(--t-legenda); color: var(--texto-suave);
+}
+.mes-grade {
+  list-style: none; margin: 0; padding: 0; min-width: 0;
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--e2); align-items: stretch;
+}
+.mes-celula { display: flex; flex-direction: column; gap: var(--e1); min-width: 0; min-height: 112px; padding: var(--e2); }
+.mes-fora { opacity: .45; }
+.mes-celula-cab { display: flex; align-items: baseline; justify-content: space-between; gap: var(--e1); }
+.mes-celula-cab strong { font: var(--t-pequeno); font-weight: 700; font-variant-numeric: tabular-nums; }
+.mes-celula-cab b { font: var(--t-legenda); color: var(--roxo-claro); }
+.dep-compacto { padding: var(--e2); gap: var(--e1); }
+.dep-compacto .dep-titulo { -webkit-line-clamp: 2; }
+
+/* Visão Lista */
+.deploys-lista { padding: 0; overflow: hidden; }
+.deploys-cartoes-cel { display: grid; gap: var(--e3); padding: var(--e3); }
+
 /* Telas médias: quatro colunas (a semana ocupa duas linhas). */
 @media (max-width: 1199px) {
   .semana { grid-template-columns: repeat(4, minmax(0, 1fr)); }
@@ -67,4 +92,8 @@ a.dep-titulo { text-decoration: none; }
   .dia-livre .dia-cab { justify-content: flex-start; gap: var(--e3); padding: 0 var(--e1); }
   .dia-livre .dia-vazio { flex: none; min-height: 0; border: 0; padding: 0 var(--e1); }
   .semana-carregando .dia { min-height: 0; }
+  .mes-cab-dias { display: none; }
+  .mes-grade { grid-template-columns: minmax(0, 1fr); }
+  .mes-celula { min-height: 0; padding: var(--e3); }
+  .mes-celula-livre { display: none; }
 }

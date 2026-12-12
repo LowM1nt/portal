@@ -52,3 +52,38 @@ export function useDeploysDaSemana(semana: string, { buscar, caminho, escopo }: 
     recarregar,
   }
 }
+
+/** Lista os deploys de um mês inteiro (`?mes=AAAA-MM`) para as visões Mês e Lista. */
+export function useDeploysDoMes(mes: string, { buscar, caminho, escopo }: Fonte, versao = 0, ativoBusca = true) {
+  const [tentativa, setTentativa] = useState(0)
+  const [resultado, setResultado] = useState<Resultado | null>(null)
+  const chave = `${escopo}#mes#${mes}#${tentativa}`
+
+  useEffect(() => {
+    if (!ativoBusca) return
+    let ativo = true
+    const terminar = (deploys: Deploy[] | null) => {
+      if (ativo) setResultado({ chave, deploys })
+    }
+    buscar(`${caminho}?mes=${encodeURIComponent(mes)}`)
+      .then(async (r) => {
+        const corpo: unknown = r.ok ? await r.json() : null
+        terminar(Array.isArray(corpo) ? (corpo as Deploy[]) : null)
+      })
+      .catch(() => terminar(null))
+    return () => {
+      ativo = false
+    }
+  }, [buscar, caminho, mes, chave, versao, ativoBusca])
+
+  const recarregar = useCallback(() => setTentativa((n) => n + 1), [])
+  const pronto = !ativoBusca || resultado?.chave === chave
+  const deploys = ativoBusca && pronto ? resultado?.deploys ?? null : null
+  return {
+    carregando: ativoBusca && !pronto,
+    erro: ativoBusca && pronto && deploys === null,
+    vazio: ativoBusca && deploys !== null && deploys.length === 0,
+    dados: deploys ?? [],
+    recarregar,
+  }
+}

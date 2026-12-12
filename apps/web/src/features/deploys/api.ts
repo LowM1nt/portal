@@ -27,6 +27,15 @@ const json = (corpo: unknown): RequestInit => ({
 
 export const criarDeploy = (api: Api, deploy: NovoDeploy) => api('/api/deploys', { method: 'POST', ...json(deploy) })
 
+export const editarDeploy = (api: Api, id: string, deploy: NovoDeploy) =>
+  api(`/api/deploys/${encodeURIComponent(id)}`, { method: 'PUT', ...json(deploy) })
+
+export const cancelarDeploy = (api: Api, id: string) =>
+  api(`/api/deploys/${encodeURIComponent(id)}`, { method: 'DELETE' })
+
+export const restaurarDeploy = (api: Api, id: string) =>
+  api(`/api/deploys/${encodeURIComponent(id)}/restaurar`, { method: 'POST' })
+
 export const mudarStatusDeploy = (api: Api, id: string, status: Exclude<StatusDeploy, 'cancelado'>) =>
   api(`/api/deploys/${encodeURIComponent(id)}/status`, { method: 'PATCH', ...json({ status }) })
 

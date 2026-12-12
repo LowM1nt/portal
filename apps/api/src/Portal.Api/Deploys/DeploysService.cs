@@ -34,6 +34,9 @@ public partial class DeploysService
     [GeneratedRegex(@"^(\d{4})-W(\d{2})$")]
     private static partial Regex FormatoSemana();
 
+    [GeneratedRegex(@"^(\d{4})-(\d{2})$")]
+    private static partial Regex FormatoMes();
+
     private static DeployResposta Mapear(Deploy d) =>
         new(d.Id, d.RepositorioId, d.Titulo, d.Ambiente, d.Status, d.AgendadoPara);
 
@@ -50,6 +53,27 @@ public partial class DeploysService
 
         var inicio = new DateTimeOffset(ISOWeek.ToDateTime(ano, numero, DayOfWeek.Monday), TimeSpan.Zero);
         var fim = inicio.AddDays(7);
+
+        var itens = await _db.Deploys
+            .Where(d => d.AgendadoPara >= inicio && d.AgendadoPara < fim)
+            .OrderBy(d => d.AgendadoPara).ThenBy(d => d.CriadoEm)
+            .ToListAsync(ct);
+        return new(ResultadoTipo.Ok, itens.Select(Mapear).ToList());
+    }
+
+    public async Task<Resultado<List<DeployResposta>>> ListarPorMesAsync(string? mes, CancellationToken ct)
+    {
+        var m = FormatoMes().Match(mes?.Trim() ?? "");
+        if (!m.Success)
+            return new(ResultadoTipo.Invalido, Erro: "Informe o mês no formato AAAA-MM, por exemplo 2026-12.");
+
+        var ano = int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture);
+        var numero = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+        if (ano < 1 || ano > 9998 || numero < 1 || numero > 12)
+            return new(ResultadoTipo.Invalido, Erro: "Mês inexistente. Use um mês entre 01 e 12, por exemplo 2026-12.");
+
+        var inicio = new DateTimeOffset(ano, numero, 1, 0, 0, 0, TimeSpan.Zero);
+        var fim = inicio.AddMonths(1);
 
         var itens = await _db.Deploys
             .Where(d => d.AgendadoPara >= inicio && d.AgendadoPara < fim)
@@ -106,6 +130,19 @@ public partial class DeploysService
             return new(ResultadoTipo.Conflito, Erro: "Este deploy já foi cancelado.");
 
         deploy.Status = StatusCancelado;
+        await _db.SaveChangesAsync(ct);
+        return new(ResultadoTipo.Ok, Mapear(deploy));
+    }
+
+    /// <summary>Desfaz o cancelamento de um deploy, voltando para agendado (409 se não estiver cancelado).</summary>
+    public async Task<Resultado<DeployResposta>> RestaurarAsync(Guid id, CancellationToken ct)
+    {
+        var deploy = await _db.Deploys.FirstOrDefaultAsync(d => d.Id == id, ct);
+        if (deploy is null) return new(ResultadoTipo.NaoEncontrado);
+        if (deploy.Status != StatusCancelado)
+            return new(ResultadoTipo.Conflito, Erro: "Este deploy não está cancelado.");
+
+        deploy.Status = StatusAgendado;
         await _db.SaveChangesAsync(ct);
         return new(ResultadoTipo.Ok, Mapear(deploy));
     }
