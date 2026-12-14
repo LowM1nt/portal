@@ -3,7 +3,16 @@
 Portal open source e self-hosted para times pequenos de dev acompanharem o que sobe, o que está em
 revisão e o que está quebrado.
 
-> Em construção. Por enquanto é só o esqueleto do monorepo.
+> Em construção ativa, já com as telas principais funcionando de ponta a ponta.
+
+## O que já tem
+
+- **Deploys**: visões de calendário (mês) e lista, com editar e cancelar com desfazer.
+- **Revisões**: PRs em revisão, revisões arquivadas e edição de bugs e roadmap com desfazer.
+- **Convites e login**: envio de e-mail de convite via Resend e suporte a GitHub OAuth.
+- **Triagem com IA**: bot de bugs no Discord com extração por IA e base da triagem.
+- **Segurança**: cabeçalhos defensivos na API e proteção anti-XSS nas URLs de revisões.
+- **Onboarding**: primeiros passos guiados para quem entra no time.
 
 ## Stack
 
@@ -46,7 +55,7 @@ Os mesmos comandos rodam no CI (`.github/workflows/ci.yml`), junto com o CodeQL 
 
 - Especificação do produto: `docs/spec/` (PRD, SPEC e PLAN, escritos pelo dono do projeto).
 - Roadmap: `ROADMAP.md`.
-- Design system (fonte): `docs/design-system/`.
+- Design system Releasy (fonte): `docs/ui/` (README e tokens).
 - Configuração para o agente: `projeto.yaml` e `AGENTS.md`.
 
 ## Licença
